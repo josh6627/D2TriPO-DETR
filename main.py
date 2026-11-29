@@ -25,7 +25,7 @@ from engine import evaluate, train_one_epoch
 from models import build_DABDETR, build_dab_deformable_detr
 from util.utils import clean_state_dict
 from util.dataset_config import configure_classes, configure_tasks
-from util.training_state import restore_training_state
+from util.training_state import restore_training_state, training_checkpoint_paths
 
 
 def get_args_parser():
@@ -41,7 +41,8 @@ def get_args_parser():
     parser.add_argument('--weight_decay', default=1e-4, type=float)
     parser.add_argument('--epochs', default=120, type=int)
     parser.add_argument('--lr_drop', default=80, type=int)
-    parser.add_argument('--save_checkpoint_interval', default=100, type=int)
+    parser.add_argument('--save_checkpoint_interval', default=1, type=int,
+                        help='Keep numbered checkpoints every N completed epochs and at the final epoch; checkpoint.pth is saved every epoch')
     parser.add_argument('--clip_max_norm', default=0.1, type=float,
                         help='gradient clipping max norm')
 
@@ -154,6 +155,8 @@ def get_args_parser():
     parser.add_argument('--focal_alpha', type=float, default=0.25, 
                         help="alpha for focal loss")
     parser.add_argument('--adj_loss_coef', default=1, type=float)
+    parser.add_argument('--no-adj-loss-warmup', action='store_true',
+                        help='Use adj_loss_coef from the first epoch instead of zeroing the main adjacency loss for epochs 0-19')
     parser.add_argument('--grasp_ious_loss_coef', default=4, type=float)
     parser.add_argument('--grasp_ce_loss_coef', default=1, type=float)
     parser.add_argument('--grasp_angle_loss_coef', default=2, type=float)
@@ -228,6 +231,8 @@ def build_model_main(args):
 
 def main(args):
 
+    if args.save_checkpoint_interval < 1:
+        raise ValueError('--save_checkpoint_interval must be positive')
     configure_classes(args)
     configure_tasks(args)
     # Keep CLI settings JSON serializable in saved configs and checkpoints.
@@ -378,9 +383,8 @@ def main(args):
             args.clip_max_norm, wo_class_error=wo_class_error, lr_scheduler=lr_scheduler, args=args, logger=(logger if args.save_log else None))
         lr_scheduler.step()
         if args.output_dir:
-            checkpoint_paths = [output_dir / 'checkpoint.pth']
-
-            checkpoint_paths.append(output_dir / f'checkpoint{epoch:04}.pth')
+            checkpoint_paths = training_checkpoint_paths(
+                output_dir, epoch, args.epochs, args.save_checkpoint_interval)
             for checkpoint_path in checkpoint_paths:
                 utils.save_on_master({
                     'model': model_without_ddp.state_dict(),

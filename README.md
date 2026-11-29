@@ -273,6 +273,13 @@ code_root/
 
 ### Training
 
+The main adjacency loss has zero weight for epochs 0–19 by default. Add
+`--no-adj-loss-warmup` to use `--adj_loss_coef` (default 1) immediately, for
+example when fine-tuning a pretrained detector with a new adjacency head.
+From epoch 20 onward, the configured coefficient applies in either mode.
+This warmup affects the main `loss_adj` term; auxiliary adjacency losses
+retain their configured weights.
+
 For GPU batch training on WPI's Turing cluster, see the
 [Turing setup and submission guide](scripts/README_turing.md) and
 [`scripts/train_turing.sbatch`](scripts/train_turing.sbatch).

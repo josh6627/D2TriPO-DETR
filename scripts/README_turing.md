@@ -70,6 +70,53 @@ to `SLURM_SUBMIT_DIR`. Avoid `sbatch --export=NONE`; settings must reach the job
 
 ## Resume and monitor
 
+To continue the verified ten-epoch local proximity run, transfer that run's
+`checkpoint.pth`, the matching exported proximity dataset, and the current
+source (including uncommitted changes) to Turing. Its saved state contains 10
+completed epochs, 43 classes, a three-class adjacency head, learning rates
+`1e-5` / `1e-6`, and StepLR drops every 80 epochs. Do not use a dataset with a
+changed class registry for this resume.
+
+From the repository root on Turing, with the working CUDA/Python environment
+activated, this extends it to **200 total epochs (190 additional)**:
+
+```bash
+export PYTHON_BIN="$(command -v python)"
+# Set CUDA_MODULE to the version matching that environment and its extensions.
+sbatch --job-name=proximity-200 --partition=short --time=0-23:00:00 \
+  scripts/train_turing.sbatch \
+  data/combined_datasets/combined_real_cluttered_lab_proximity \
+  checkpoints/proximity-turing-200 \
+  --resume checkpoints/proximity-local-20261118-223123/checkpoint.pth \
+  --epochs 200 --lr 1e-5 --lr_backbone 1e-6 --lr_drop 80 \
+  --no-grasps --no-adj-loss-warmup --adj_loss_coef 1 \
+  --save_checkpoint_interval 10
+```
+
+This retains the optimizer and original LR schedule, including drops after 80
+and 160 completed epochs. Do not pass `--finetune_ignore`,
+`--pretrain_model_path`, or `--resume_reset_lr` for this continuation. It does
+not restart from the paper's checkpoint or reinitialize the relationship head.
+The 23-hour request is a scheduling allowance, not an estimate of measured
+Turing runtime. Turing documents `short` for under 24 hours and `long` for
+longer jobs; request `--partition=long --time=2-00:00:00` instead only if needed
+and allowed by your allocation.
+
+The latest `checkpoint.pth` saves every epoch. Numbered checkpoints save every
+ten completed epochs plus the final epoch, avoiding roughly 150 GB of archive
+files over this continuation. Around 20 full states remain (roughly 16 GB at
+the local checkpoint size). In this source version, the save-interval option
+is effective; the previous code ignored it and archived every epoch. Its new
+default of 1 preserves that previous behavior for commands without the flag.
+After timeout, repeat the command with
+`--resume checkpoints/proximity-turing-200/checkpoint.pth` and the same total
+epoch target. Keep the same dataset/model settings. There is no automatic
+requeue; the unfinished epoch may need repeating.
+
+Check class-2 precision/recall/F1 on the validation split at saved checkpoints;
+a lower aggregate loss alone does not establish proximity learning. This run
+keeps the loss/data settings unchanged to test the effect of longer training.
+
 Resume a checkpoint from the **same architecture and class mapping**:
 
 ```bash

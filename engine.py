@@ -49,10 +49,13 @@ def train_one_epoch(
 
     _cnt = 0
 
-    if epoch < 20:
-        criterion.weight_dict["loss_adj"] = 0
-    else:
-        criterion.weight_dict["loss_adj"] = 1
+    # Preserve the original main-loss warmup unless explicitly disabled.
+    # Restore the configured coefficient each epoch, including after warmup.
+    criterion.weight_dict["loss_adj"] = (
+        0.0
+        if epoch < 20 and not getattr(args, "no_adj_loss_warmup", False)
+        else getattr(args, "adj_loss_coef", 1.0)
+    )
 
     for k, (samples, targets) in enumerate(
         metric_logger.log_every(data_loader, print_freq, header, logger=logger)
