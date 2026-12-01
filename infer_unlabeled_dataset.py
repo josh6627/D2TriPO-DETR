@@ -226,7 +226,14 @@ def box_center(det):
     return ((x1 + x2) / 2, (y1 + y2) / 2)
 
 
-def draw_arrow(draw, src_xy, dst_xy):
+# Match labeler colors and solid/dashed convention, scaled for readable exports.
+RELATION_STYLES = {
+    1: {"color": "#e0aaff", "dash": ()},
+    2: {"color": "#ffad42", "dash": (14, 8)},
+}
+
+
+def draw_arrow(draw, src_xy, dst_xy, relation_class=1):
     sx, sy = src_xy
     dx, dy = dst_xy
     ux, uy = dx - sx, dy - sy
@@ -237,10 +244,22 @@ def draw_arrow(draw, src_xy, dst_xy):
     inset = min(24, distance / 4)
     start = (sx + ux * inset, sy + uy * inset)
     end = (dx - ux * inset, dy - uy * inset)
-    color = (255, 255, 0)
-    draw.line([start, end], fill=color, width=5)
-    length, half_width = 16, 8
+    style = RELATION_STYLES.get(relation_class, RELATION_STYLES[1])
+    color = style["color"]
+    width = 6
+    length, half_width = 24, 12
     base = (end[0] - ux * length, end[1] - uy * length)
+    if style["dash"]:
+        dash, gap = style["dash"]
+        shaft_length = max(0, distance - 2 * inset - length)
+        for offset in range(0, math.ceil(shaft_length), dash + gap):
+            stop = min(offset + dash, shaft_length)
+            draw.line([
+                (start[0] + ux * offset, start[1] + uy * offset),
+                (start[0] + ux * stop, start[1] + uy * stop),
+            ], fill=color, width=width)
+    else:
+        draw.line([start, end], fill=color, width=width)
     left = (base[0] - uy * half_width, base[1] + ux * half_width)
     right = (base[0] + uy * half_width, base[1] - ux * half_width)
     draw.polygon([end, left, right], fill=color)
@@ -254,7 +273,7 @@ def visualize(image, detections, relationships, with_arrows, font=None):
         for rel in relationships:
             src = detections[rel["above_id"]]
             dst = detections[rel["below_id"]]
-            draw_arrow(draw, box_center(src), box_center(dst))
+            draw_arrow(draw, box_center(src), box_center(dst), rel.get("relation_class", 1))
 
     for det in detections:
         i = det["id"]

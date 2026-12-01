@@ -68,6 +68,53 @@ unset, and export `PYTHON_BIN` as the absolute environment Python path (check
 `which python`). `PROJECT_ROOT` overrides the repository location, which defaults
 to `SLURM_SUBMIT_DIR`. Avoid `sbatch --export=NONE`; settings must reach the job.
 
+## Fresh task training with an ImageNet backbone
+
+To compare against the proximity checkpoint, keep the pretrained ImageNet
+ResNet101 backbone and initialize the transformer, detector, and relationship
+heads fresh. Omit both `--resume` and `--pretrain_model_path`. The batch script
+already supplies `--no-pred-train`, disabling the legacy checkpoint loader.
+No model code changes are needed. This is ImageNet-only initialization; the
+backbone still uses FrozenBatchNorm and keeps its stem/layer1 frozen.
+
+The current local export has 343 training, 42 validation, and 101 test images.
+Use the same exported splits and class registry for both experiments. With the
+existing Turing environment, submit from its repository root:
+
+```bash
+cd /home/jchu/D2TriPO-DETR
+module load miniconda3
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate d2tripo
+export PYTHON_BIN="$(command -v python)"
+
+sbatch --job-name=proximity-fresh-200 \
+  --partition=short --time=0-23:00:00 --gres=gpu:L40S:1 \
+  scripts/train_turing.sbatch \
+  data/proximity_dataset \
+  checkpoints/proximity-imagenet-only-200 \
+  --epochs 200 --lr 1e-4 --lr_backbone 1e-5 --lr_drop 80 \
+  --no-grasps --no-adj-loss-warmup --adj_loss_coef 1 \
+  --save_checkpoint_interval 10 --seed 42
+```
+
+Use this output directory only for this new experiment. It starts at epoch 0,
+trains for 200 epochs, and leaves the continuation job and its checkpoints
+separate. The initial rates are the repository's training defaults, ten times
+the continuation rates, to give the randomly initialized task layers larger
+updates. This compares training recipes; isolating initialization alone would
+require matched learning rates or equivalent learning-rate tuning for both.
+The 23-hour allocation is a limit, not a measured completion estimate.
+
+Choose saved checkpoints using validation results, especially class-2
+precision/recall/F1 alongside detection quality and class-1 scores. The training
+loop's `test_*` log entries are computed on the validation loader. Reserve the
+test split for final comparisons. Keep the loss and augmentation settings fixed
+initially; a fresh initialization does not address relationship imbalance.
+If fresh training converges more slowly, use its validation trend to decide
+whether to extend training. Do not interpret a single 200-epoch run as evidence
+of the best possible performance for either initialization.
+
 ## Resume and monitor
 
 To continue the verified ten-epoch local proximity run, transfer that run's

@@ -31,7 +31,7 @@ def calculate_scores(tp, fp, fn, correct_images, image_count):
 
 def save_visualizations(image_path, prediction, output_dir):
     from PIL import Image, ImageDraw, ImageFont
-    from infer_unlabeled_dataset import visualize
+    from infer_unlabeled_dataset import RELATION_STYLES, visualize
 
     output_dir.mkdir(parents=True, exist_ok=True)
     with Image.open(image_path) as source:
@@ -50,7 +50,13 @@ def save_visualizations(image_path, prediction, output_dir):
     # objects or become unreadable when many arrows overlap.
     detections = {det["id"]: det for det in prediction["detections"]}
     relationships = prediction["relationships"]
-    lines = [f"Predicted relationships ({len(relationships)})"]
+    lines = [
+        f"Predicted relationships ({len(relationships)})",
+        "1: overlap/stacking - solid purple",
+        "2: grasp obstruction - dashed orange",
+    ]
+    line_colors = [(255, 220, 90), RELATION_STYLES[1]["color"],
+                   RELATION_STYLES[2]["color"]]
     for rel in relationships:
         above_id, below_id = rel["above_id"], rel["below_id"]
         relation_class = rel.get("relation_class", 1)
@@ -60,8 +66,10 @@ def save_visualizations(image_path, prediction, output_dir):
             f'#{below_id} {detections[below_id]["class_name"]}'
             f'  ({rel["confidence"]:.2f})'
         )
+        line_colors.append(RELATION_STYLES.get(relation_class, RELATION_STYLES[1])["color"])
     if not relationships:
         lines.append("No relationships predicted.")
+        line_colors.append((240, 240, 240))
 
     padding = 16
     measure = ImageDraw.Draw(annotated)
@@ -82,7 +90,7 @@ def save_visualizations(image_path, prediction, output_dir):
              padding + index * line_height - box[1]),
             line,
             font=font,
-            fill=(255, 220, 90) if index == 0 else (240, 240, 240),
+            fill=line_colors[index],
         )
     canvas.save(output_dir / f"{image_path.name}_relationships.jpg", quality=90)
 
